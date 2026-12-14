@@ -26,7 +26,6 @@ jobs:
       IKEAGR_LIVE_ACCOUNT: "1"
       IKEAGR_EMAIL: ${{ secrets.IKEAGR_EMAIL }}
       IKEAGR_PASSWORD: ${{ secrets.IKEAGR_PASSWORD }}
-      IKEAGR_CONFIG_DIR: ${{ runner.temp }}/ikeagr-config
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -41,9 +40,12 @@ jobs:
           test -n "$IKEAGR_EMAIL" || { echo "set the repository secret IKEAGR_EMAIL"; exit 1; }
           test -n "$IKEAGR_PASSWORD" || { echo "set the repository secret IKEAGR_PASSWORD"; exit 1; }
       - name: Search, login, cart add/remove, logout
-        run: pytest -q -m live
+        run: |
+          export IKEAGR_CONFIG_DIR="$RUNNER_TEMP/ikeagr-config"
+          pytest -q -m live
       - name: Always log out and drop the session
         if: always()
         run: |
+          export IKEAGR_CONFIG_DIR="$RUNNER_TEMP/ikeagr-config"
           python -m ikeagr_cli auth logout --json || true
           rm -rf "$IKEAGR_CONFIG_DIR"
