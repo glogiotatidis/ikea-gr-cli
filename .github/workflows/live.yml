@@ -1,0 +1,39 @@
+name: live
+
+# Daily live smoke against www.ikea.gr (GitHub Actions schedule).
+on:
+  schedule:
+    - cron: "17 4 * * *" # daily, 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live:
+    name: live smoke (www.ikea.gr)
+    # Override with a self-hosted runner when the site blocks datacenter IPs.
+    runs-on: ${{ vars.IKEAGR_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Require a live search term
+        env:
+          LIVE_TERM: ${{ vars.IKEAGR_LIVE_TERM }}
+        run: test -n "$LIVE_TERM" || { echo "set the repository variable IKEAGR_LIVE_TERM"; exit 1; }
+      - name: Live smoke tests
+        env:
+          IKEAGR_LIVE: "1"
+          IKEAGR_LIVE_TERM: ${{ vars.IKEAGR_LIVE_TERM }}
+        run: pytest -q -m live

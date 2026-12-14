@@ -1,0 +1,28 @@
+[project]
+name = "ikeagr-cli"
+version = "0.1.0"
+description = "IKEA Greece search, product, cart and delivery in the terminal"
+readme = "README.md"
+requires-python = ">=3.10"
+# Transport stays stdlib (urllib); BeautifulSoup only parses the nested tile markup.
+dependencies = ["beautifulsoup4>=4.12"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+ikeagr = "ikeagr_cli.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["ikeagr_cli*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not live'"
+markers = [
+    "live: hits www.ikea.gr; needs network and IKEAGR_LIVE=1",
+]

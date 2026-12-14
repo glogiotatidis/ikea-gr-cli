@@ -1,0 +1,18 @@
+# Captured traffic and sessions must never be committed.
+*.har
+*.HAR
+.env
+.pass
+.pass.*
+cookies.json
+session.json
+config.json
+
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+.DS_Store
