@@ -136,7 +136,7 @@ Rules: zero search results is a success (`count: 0`, exit 0); unknown product is
 - Login is a plain form POST to `/account/login/?$component=...Account.Login` with `AccountType`, `Email`, `Password`, `RememberMe`; the page's invisible reCAPTCHA (`sitekey` present) is `disabled: true`, so no token is needed. The response is the account HTML page, not JSON.
 - The guest cart lives in the CLI's cookie jar (`cookies.json`), so it is **not** the cart in your browser. Log in first (`auth login`) to write into the account cart; a browser that is logged into the same account sees it after a reload.
 - Availability comes from `ProductDetail.StoresAvailability/?sku=<id>` (HTML fragment).
-- Datacenter IPs may be blocked (403) while residential works; the transport keeps a plain browser UA.
+- Datacenter IPs may be blocked (403) while residential works; the transport keeps a plain browser UA. GitHub-hosted runners are blocked today (the account run got `search returned HTTP 403`), so both live workflows probe first, emit a warning, and skip the suite instead of failing; set the repository variable `IKEAGR_RUNNER` to a self-hosted runner label for real live coverage.
 
 ## Layout
 

@@ -32,7 +32,24 @@ jobs:
         env:
           LIVE_TERM: ${{ vars.IKEAGR_LIVE_TERM }}
         run: test -n "$LIVE_TERM" || { echo "set the repository variable IKEAGR_LIVE_TERM"; exit 1; }
+      - name: Probe reachability
+        id: reach
+        run: |
+          set +e
+          python -m ikeagr_cli search "$IKEAGR_LIVE_TERM" -n 1 --json
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::www.ikea.gr is not reachable from this runner (exit $code). Set the repository variable IKEAGR_RUNNER to a self-hosted runner label to run the live suite."
+          fi
+        env:
+          IKEAGR_LIVE: "1"
+          IKEAGR_LIVE_TERM: ${{ vars.IKEAGR_LIVE_TERM }}
       - name: Live smoke tests
+        if: steps.reach.outputs.ok == 'true'
         env:
           IKEAGR_LIVE: "1"
           IKEAGR_LIVE_TERM: ${{ vars.IKEAGR_LIVE_TERM }}
