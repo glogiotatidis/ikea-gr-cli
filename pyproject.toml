@@ -9,6 +9,9 @@ dependencies = ["beautifulsoup4>=4.12"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+# Akamai on ikea.gr fingerprints TLS/HTTP2: stdlib gets 403 from datacenter IPs,
+# browser impersonation gets 200 from the same IP. Off from residential is fine.
+impersonate = ["curl-cffi>=0.7"]
 
 [project.scripts]
 ikeagr = "ikeagr_cli.cli:main"

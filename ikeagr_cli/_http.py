@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import http.cookiejar
 import json
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -52,6 +53,24 @@ class Response:
         return f"<Response {self.status} {self.content_type} {self.url}>"
 
 
+def _curl_cffi():  # noqa: ANN201
+    """Return the curl_cffi requests module, or None when it is not installed."""
+    try:
+        import curl_cffi.requests as requests  # noqa: PLC0415
+    except ImportError:
+        return None
+    return requests
+
+
+def _impersonation_enabled() -> bool:
+    return os.environ.get("IKEAGR_IMPERSONATE", "").lower() not in (
+        "0",
+        "false",
+        "no",
+        "off",
+    )
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
         return None
@@ -64,11 +83,14 @@ class Session:
         self,
         timeout: float = 30.0,
         cookies: Optional[Iterable[dict[str, Any]]] = None,
+        impersonate: Optional[bool] = None,
     ) -> None:
         self.timeout = timeout
         self.jar = http.cookiejar.CookieJar()
         if cookies:
             self.load(cookies)
+        enabled = _impersonation_enabled() if impersonate is None else impersonate
+        self._cffi = _curl_cffi() if enabled else None
         self._opener = self._build_opener(follow_redirects=True)
 
     def _build_opener(self, *, follow_redirects: bool) -> urllib.request.OpenerDirector:
@@ -102,6 +124,11 @@ class Session:
             hdrs["Content-Type"] = "application/x-www-form-urlencoded"
         hdrs.update(headers or {})
 
+        if self._cffi is not None:
+            return self._impersonated_request(
+                method, url, data, hdrs, follow_redirects=follow_redirects
+            )
+
         request = urllib.request.Request(url, data=data, method=method, headers=hdrs)
         opener = (
             self._opener
@@ -126,6 +153,40 @@ class Session:
         except (urllib.error.URLError, OSError) as exc:
             reason = getattr(exc, "reason", exc)
             raise TransportError(f"cannot reach {url}: {reason}") from exc
+
+    def _impersonated_request(
+        self,
+        method: str,
+        url: str,
+        data: Optional[bytes],
+        headers: dict[str, str],
+        *,
+        follow_redirects: bool,
+    ) -> Response:
+        """Browser-fingerprinted request; cookies still live in ``self.jar``."""
+        cookies = {cookie.name: cookie.value for cookie in self.jar}
+        try:
+            raw = self._cffi.request(
+                method,
+                url,
+                data=data,
+                headers=headers,
+                cookies=cookies,
+                impersonate="chrome",
+                allow_redirects=follow_redirects,
+                timeout=self.timeout,
+            )
+        except Exception as exc:  # curl_cffi raises its own error classes
+            raise TransportError(f"cannot reach {url}: {exc}") from exc
+
+        for cookie in getattr(raw.cookies, "jar", []):
+            self.jar.set_cookie(cookie)
+        return Response(
+            raw.status_code,
+            {k.lower(): v for k, v in raw.headers.items()},
+            raw.content.decode("utf-8", "replace"),
+            raw.url,
+        )
 
     def get(self, url: str, **kwargs: Any) -> Response:
         return self.request("GET", url, **kwargs)
