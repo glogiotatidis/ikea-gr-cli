@@ -87,10 +87,13 @@ class Session:
     ) -> None:
         self.timeout = timeout
         self.jar = http.cookiejar.CookieJar()
-        if cookies:
-            self.load(cookies)
         enabled = _impersonation_enabled() if impersonate is None else impersonate
         self._cffi = _curl_cffi() if enabled else None
+        # A persistent curl_cffi session keeps cookies across redirect hops
+        # (the site bounces the first request back to itself to set one).
+        self._cffi_session = self._cffi.Session(impersonate="chrome") if self._cffi else None
+        if cookies:
+            self.load(cookies)
         self._opener = self._build_opener(follow_redirects=True)
 
     def _build_opener(self, *, follow_redirects: bool) -> urllib.request.OpenerDirector:
@@ -164,22 +167,19 @@ class Session:
         follow_redirects: bool,
     ) -> Response:
         """Browser-fingerprinted request; cookies still live in ``self.jar``."""
-        cookies = {cookie.name: cookie.value for cookie in self.jar}
         try:
-            raw = self._cffi.request(
+            raw = self._cffi_session.request(
                 method,
                 url,
                 data=data,
                 headers=headers,
-                cookies=cookies,
-                impersonate="chrome",
                 allow_redirects=follow_redirects,
                 timeout=self.timeout,
             )
         except Exception as exc:  # curl_cffi raises its own error classes
             raise TransportError(f"cannot reach {url}: {exc}") from exc
 
-        for cookie in getattr(raw.cookies, "jar", []):
+        for cookie in self._cffi_session.cookies.jar:
             self.jar.set_cookie(cookie)
         return Response(
             raw.status_code,
@@ -193,6 +193,13 @@ class Session:
 
     def post(self, url: str, **kwargs: Any) -> Response:
         return self.request("POST", url, **kwargs)
+
+    def _sync_to_impersonated(self) -> None:
+        """Seed the curl_cffi session from the authoritative jar."""
+        if self._cffi_session is None:
+            return
+        for cookie in self.jar:
+            self._cffi_session.cookies.jar.set_cookie(cookie)
 
     def load(self, cookies: Iterable[dict[str, Any]]) -> None:
         host = urllib.parse.urlsplit(BASE_URL).hostname or ""
@@ -220,6 +227,7 @@ class Session:
                 self.jar.set_cookie(cookie)
             except (KeyError, TypeError, ValueError):
                 continue
+        self._sync_to_impersonated()
 
     def dump(self) -> list[dict[str, Any]]:
         return [
