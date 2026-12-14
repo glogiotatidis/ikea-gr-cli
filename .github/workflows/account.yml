@@ -1,6 +1,6 @@
 name: account
 
-# Daily account lifecycle against www.ikea.gr: login -> cart add -> cart remove -> logout.
+# Daily end-to-end against www.ikea.gr: search -> login -> cart add -> cart remove -> logout.
 # Needs repository secrets IKEAGR_EMAIL and IKEAGR_PASSWORD. Use a dedicated account;
 # the job only adds a SKU that is not already in the cart and removes it again.
 on:
@@ -40,8 +40,8 @@ jobs:
         run: |
           test -n "$IKEAGR_EMAIL" || { echo "set the repository secret IKEAGR_EMAIL"; exit 1; }
           test -n "$IKEAGR_PASSWORD" || { echo "set the repository secret IKEAGR_PASSWORD"; exit 1; }
-      - name: Login, cart add/remove, logout
-        run: pytest -q -m live tests/test_live.py::test_account_login_logout_cart
+      - name: Search, login, cart add/remove, logout
+        run: pytest -q -m live
       - name: Always log out and drop the session
         if: always()
         run: |
